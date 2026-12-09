@@ -14,7 +14,7 @@ from google.genai import types
 
 client = genai.Client()
 
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.5-flash"
 
 SYSTEM_INSTRUCTION = (
     "Bạn là trợ lý thời tiết thân thiện, trả lời bằng tiếng Việt tự nhiên. "
@@ -38,7 +38,24 @@ get_weather_declaration = types.FunctionDeclaration(
     ),
 )
 
-TOOLS = [types.Tool(function_declarations=[get_weather_declaration])]
+get_forecast_declaration = types.FunctionDeclaration(
+    name="get_forecast",
+    description="Lấy dự báo thời tiết trong 3 ngày tới của một thành phố",
+    parameters=types.Schema(
+        type=types.Type.OBJECT,
+        properties={
+            "city": types.Schema(
+                type=types.Type.STRING, description="Tên thành phố"
+            )
+        },
+        required=["city"],
+    ),
+)
+
+TOOLS = [types.Tool(function_declarations=[
+    get_weather_declaration,
+    get_forecast_declaration
+])]
 
 
 # 2. App tự thực thi tool (trong thực tế sẽ gọi API thời tiết thật)
@@ -69,6 +86,68 @@ def get_weather(city: str) -> str:
     default = {"nhiệt_độ": "28°C", "thời_tiết": "không có dữ liệu chi tiết"}
     return json.dumps({"city": city, **mock_data.get(city, default)}, ensure_ascii=False)
 
+def get_forecast(city: str) -> str:
+    """Trả về dự báo thời tiết (mock) của *city*. Dùng làm tool cho model."""
+    mock_forecast = {
+        "Hà Nội": [
+            {
+                "ngày": "2026-12-10", 
+                "dự_báo": "sét đánh uỳnh uỳnh", 
+                "nhiệt_độ": "24°C",
+                "độ_ẩm": "80%",
+                "gió": {"hướng": "Đông Nam", "tốc_độ": "10 km/h"},
+            },
+            {
+                "ngày": "2026-12-11", 
+                "dự_báo": "trời gió lốc mạnh, mây xà xuống cả mặt đất", 
+                "nhiệt_độ": "24°C",
+                "độ_ẩm": "82%",
+                "gió": {"hướng": "Đông Nam", "tốc_độ": "20 km/h"},
+            },
+            {
+                "ngày": "2026-12-12", 
+                "dự_báo": "trời giông bão hình thành lốc xoáy", 
+                "nhiệt_độ": "22°C",
+                "độ_ẩm": "78%",
+                "gió": {"hướng": "Đông", "tốc_độ": "10 km/h"},
+            },
+        ],
+        "Hồ Chí Minh": [
+            {
+                "ngày": "2026-12-10", 
+                "dự_báo": "trời mưa rào", 
+                "nhiệt_độ": "32°C",
+                "độ_ẩm": "75%",
+                "gió": {"hướng": "Tây Nam", "tốc_độ": "15 km/h"},
+            },
+            {
+                "ngày": "2026-12-11", 
+                "dự_báo": "trời nắng", 
+                "nhiệt_độ": "33°C",
+                "độ_ẩm": "70%",
+                "gió": {"hướng": "Tây Nam", "tốc_độ": "12 km/h"},
+            },
+            {
+                "ngày": "2026-12-12", 
+                "dự_báo": "trời nhiều mây", 
+                "nhiệt_độ": "31°C",
+                "độ_ẩm": "72%",
+                "gió": {"hướng": "Tây", "tốc_độ": "10 km/h"},
+            },
+        ],
+    }
+    import json
+
+    default_forecast = [
+        {"ngày": "2026-12-10", "dự_báo": "không có dữ liệu chi tiết", "nhiệt_độ": "-", "độ_ẩm": "-", "gió": {"hướng": "-", "tốc_độ": "-"}},
+        {"ngày": "2026-12-11", "dự_báo": "-", "nhiệt_độ": "-", "độ_ẩm": "-", "gió": {"hướng": "-", "tốc_độ": "-"}},
+        {"ngày": "2026-12-12", "dự_báo": "-", "nhiệt_độ": "-", "độ_ẩm": "-", "gió": {"hướng": "-", "tốc_độ": "-"}},
+    ]
+    return json.dumps(
+        {"city": city, **{"forecast": mock_forecast.get(city, default_forecast)}},
+        ensure_ascii=False,
+    )
+
 
 def run(prompt: str) -> str:
     """Gửi *prompt* tới Gemini, tự động xử lý function calling và trả về câu trả lời cuối."""
@@ -94,7 +173,10 @@ def run(prompt: str) -> str:
         function_responses = []
         for fc in resp.function_calls:
             print(f"  [model yêu cầu] {fc.name}({fc.args})")
-            result = get_weather(**fc.args)  # <-- app chạy, không phải model
+            if fc.name == "get_weather":
+                result = get_weather(**fc.args)  # <-- app chạy, không phải model
+            elif fc.name == "get_forecast":
+                result = get_forecast(**fc.args)  # <-- app chạy, không phải model
             print(f"  [app thực thi]  -> {result}")
             function_responses.append(
                 types.Part.from_function_response(
@@ -118,6 +200,6 @@ def run(prompt: str) -> str:
 
 
 if __name__ == "__main__":
-    question = "Thời tiết Hà Nội và Đà Nẵng hôm nay thế nào?"
+    question = "Trong 2 ngày tới, tôi có nên ra hồ Gươm chơi vào buổi tối không?"
     print(f"User: {question}\n")
     print("Trả lời:", run(question))

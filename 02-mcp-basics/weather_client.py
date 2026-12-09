@@ -36,8 +36,8 @@ async def main() -> None:
 
             # 2. Gọi tool — SERVER thực thi rồi trả kết quả về qua MCP
             for city in ["Hanoi", "Danang", "Haiphong"]:
-                result = await session.call_tool("get_weather", {"city": city})
-                print(f"\ncall_tool get_weather(city={city!r}):")
+                result = await session.call_tool("get_forecast", {"city": city})
+                print(f"\ncall_tool get_forecast(city={city!r}):")
                 print("  ->", result.content[0].text)
 
 
